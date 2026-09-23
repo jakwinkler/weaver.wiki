@@ -1,0 +1,63 @@
+# Enable and manage plugins
+
+Plugins add optional views, issue panels, applications, and integrations. An administrator installs a plugin for the organization; project-scoped features may also need to be enabled in the project's settings.
+
+**Current verification limit:** the plugin management page rendered blank in the local development walkthrough after the example plugins were installed. API installation and plugin panels worked. The intended management controls below are present in source, but that page needs a runtime fix or verification in your deployment before you rely on it.
+
+## Understand the controls
+
+Open **Administration → Plugins**. The page separates installed plugins from available plugins. “Available” means the server discovered a plugin package; it is not a claim that the external service behind an integration is configured.
+
+| Action | Meaning |
+| --- | --- |
+| Install | Register the plugin for this organization and run its install behavior |
+| Enable | Make an installed plugin active |
+| Disable | Turn off an installed plugin without treating it as an uninstall |
+| Settings | Configure fields declared by the plugin |
+| Uninstall | Remove the installation and run its uninstall behavior, which can delete plugin-owned data |
+
+Some plugins install disabled, including Automatic Time. Review permissions and configuration before enabling them. For project features, also inspect **Project Settings**. A tenant-level installation alone may not show a view in every project.
+
+## Configure settings
+
+Use **Settings** on an installed plugin. Its manifest determines the form: text, numbers, switches, choices, or longer text fields. Read each label and description, fill required fields, and save. Invalid values should produce a field or request error.
+
+A default value does not mean the integration has valid credentials. Keep tokens and passwords in the intended configuration fields and never paste them into documentation or screenshots.
+
+## Upgrade a plugin
+
+An operator supplies the new plugin package and runtime assets. The server compares its manifest version with the installed version and can run newer migrations and an upgrade hook. A failed upgrade leaves the installed version unchanged and records an error.
+
+Back up the relevant data before an upgrade. Test the plugin's actual screen and server behavior afterward. An updated version number or an HTTP 200 for its JavaScript bundle is not enough to prove the plugin works in the browser.
+
+There is no general downgrade workflow. Rollback needs the previous package and an appropriate data/configuration backup. Plugin hooks can have effects beyond the version record.
+
+## Remove a plugin
+
+Prefer **Disable** when you need a temporary pause. Read the uninstall confirmation carefully. Automatic Time, for example, declares that uninstalling deletes private drafts, correction memory, settings, and paired devices while preserving official time entries.
+
+If a plugin fails to load, see [Troubleshooting](https://github.com/jakwinkler/weaver/wiki/Troubleshooting). If you are building one, continue with [Plugin Development](https://github.com/jakwinkler/weaver/wiki/Plugin-Development).
+
+---
+
+## Technical reference (developers and LLMs)
+
+The guidance above covers everyday use. The details below explain API contracts, implementation, and operational limits.
+
+The plugin API includes `GET /plugins/available`, `GET /plugins`, and POST actions `/plugins/install`, `/enable`, `/disable`, `/uninstall`, and `/upgrade`. Mutations require administrative plugin permission. Settings use the plugin ID and `/plugins/settings`; consult the controller for query/body shape. The general installed list omits tenant settings and secrets.
+
+Client assets are served under `/plugin-assets/<scoped-plugin-id>/remoteEntry.js`. The host loads exposed plugin components through module federation and uses a failure boundary for remote loading. Core React, router, state, and query dependencies must be shared consistently.
+
+Production loading checks trusted plugin IDs. Versioned migrations run in version order and stay within the plugin directory. `onUpgrade(fromVersion, toVersion, context)` runs before the installed version advances. Inspect logs and data after a failure; transaction boundaries cannot reverse arbitrary network effects from plugin code.
+
+The local blank Plugins screen is recorded as a failed UI check. Source inspection identifies a likely contract mismatch: the page passes `plugin.settings` to `formatSettingsSummary`, which calls `Object.entries` for a nonempty settings schema, while the installed-plugin list deliberately omits settings. Confirm this path when repairing the page. Keep private settings out of the general list response.
+
+### Source reference
+
+Checked against source revision [`1b1b370`](https://github.com/jakwinkler/weaver/commit/1b1b3704c37b4d1ab09347508d57968e1de38130).
+
+- [apps/web/src/features/settings/PluginsPage.tsx](https://github.com/jakwinkler/weaver/blob/1b1b3704c37b4d1ab09347508d57968e1de38130/apps/web/src/features/settings/PluginsPage.tsx)
+- [apps/web/src/features/settings/PluginSettingsForm.tsx](https://github.com/jakwinkler/weaver/blob/1b1b3704c37b4d1ab09347508d57968e1de38130/apps/web/src/features/settings/PluginSettingsForm.tsx)
+- [apps/api/src/plugins/plugins.controller.ts](https://github.com/jakwinkler/weaver/blob/1b1b3704c37b4d1ab09347508d57968e1de38130/apps/api/src/plugins/plugins.controller.ts)
+- [apps/api/src/plugins/plugin-loader.service.ts](https://github.com/jakwinkler/weaver/blob/1b1b3704c37b4d1ab09347508d57968e1de38130/apps/api/src/plugins/plugin-loader.service.ts)
+- [apps/api/src/plugins/plugin-registry.service.ts](https://github.com/jakwinkler/weaver/blob/1b1b3704c37b4d1ab09347508d57968e1de38130/apps/api/src/plugins/plugin-registry.service.ts)
